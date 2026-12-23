@@ -37,7 +37,10 @@ project(pico_sampler_project C CXX ASM)
 pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
-add_executable(pico_sampler_project src/main.c )
+add_executable(pico_sampler_project 
+src/main.c
+src/sample_1.c 
+)
 
 pico_set_program_name(pico_sampler_project "pico_sampler_project")
 pico_set_program_version(pico_sampler_project "0.1")
@@ -52,7 +55,7 @@ target_link_libraries(pico_sampler_project
 
 # Add the standard include files to the build
 target_include_directories(pico_sampler_project PRIVATE
-        ${CMAKE_CURRENT_LIST_DIR}
+        ${CMAKE_CURRENT_LIST_DIR}/include
 )
 
 # Add any user requested libraries
