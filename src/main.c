@@ -14,7 +14,9 @@
 #define SAMPLES_PER_BUFFER  256
 #define BUFFER_COUNT        3
 #define VOICES_COUNT        4
-#define MASTER_GAIN 512
+#define MASTER_GAIN         512
+#define FADE_FRAMES         128
+#define FADE_SHIFT          7
 
 #define PAD_COUNT 3
 
@@ -26,7 +28,10 @@ typedef struct {
 typedef struct {
     bool active;
     uint32_t position; 
-    uint32_t end; 
+    uint32_t end;
+    uint32_t age;
+    bool choking; 
+    uint32_t choke_left;  
 } voice_t; 
 
 static chop_t chops[PAD_COUNT]; 
@@ -53,7 +58,12 @@ static void chops_init(void) {
 static void trigger_chop(uint8_t pad) {
     if(pad >= PAD_COUNT) return; 
 
-    for(int i = 0; i < VOICES_COUNT; i++) voices[i].active = false;
+    for(int i = 0; i < VOICES_COUNT; i++) {
+        if(voices[i].active) {
+            voices[i].choking = true; 
+            voices[i].choke_left = FADE_FRAMES; 
+        }
+    }
 
     voice_t *v = NULL; 
     for(int i = 0; i < VOICES_COUNT; i++) {
@@ -63,9 +73,17 @@ static void trigger_chop(uint8_t pad) {
         }
     }
 
+    static uint8_t steal_index = 0;         
+    if (v == NULL) {
+        v = &voices[steal_index];
+        steal_index = (steal_index + 1) % VOICES_COUNT;
+    }
+
     v->position = chops[pad].start; 
     v->end = chops[pad].start +  chops[pad].length; 
     v->active = true; 
+    v->age = 0;
+    v->choking = false;
 }
 
 // Audio Initialise function - it initialises audio_format, producer format, buffer pool and audio_i2s config
@@ -126,11 +144,28 @@ static void core1_main(void) {
 
             for(int v = 0; v < VOICES_COUNT; v++) {
                 if(voices[v].active) {
-                    acc += sample_2[voices[v].position];
-                    voices[v].position++; 
-                    if(voices[v].position >= voices[v].end) voices[v].active = false;  
+                    
+                uint32_t gain = FADE_FRAMES;
+                if(voices[v].age < gain) gain = voices[v].age;
+
+                uint32_t remaining = voices[v].end - voices[v].position;
+                if(remaining < gain) gain = remaining;
+
+                if(voices[v].choking && voices[v].choke_left < gain) gain = voices[v].choke_left;
+
+                acc += (sample_2[voices[v].position] * (int32_t)gain) >> FADE_SHIFT;
+                voices[v].position++; 
+                voices[v].age++;
+
+                if(voices[v].choking) { 
+                    voices[v].choke_left--;
+                    if(voices[v].choke_left == 0) voices[v].active = false; 
                 }
+
+                if(voices[v].position >= voices[v].end) voices[v].active = false;
+                
             }
+        }
             acc = (acc * MASTER_GAIN) >> 8; 
             
             if(acc > 32767) acc = 32767; 
