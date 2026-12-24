@@ -3,12 +3,14 @@
 
 #include "pico/stdlib.h"
 #include "pico/audio_i2s.h"
+#include "pico/multicore.h"
 #include "sample_1.h"
 
 #define SAMPLE_RATE         44100
 #define SAMPLES_PER_BUFFER  256
 #define BUFFER_COUNT        3
 
+// Audio Initialise function - it initialises audio_format, producer format, buffer pool and audio_i2s config
 static struct audio_buffer_pool *audio_init(void) {
 
     static audio_format_t audio_format = {
@@ -47,40 +49,26 @@ static struct audio_buffer_pool *audio_init(void) {
     return pool;
 }
 
-int main(void) {
-
-    stdio_init_all();
-
-    sleep_ms(2000);
-
-    printf("Pico Sampler booted\n");
-    printf("Sample length: %u frames\n", sample_1_length);
-    printf("Duration: %.2f seconds\n",
-           (float)sample_1_length / SAMPLE_RATE);
+// sample playback is done in core 1, audio_init() is called with and declared to buffer pool, 
+static void core1_main(void) {
 
     struct audio_buffer_pool *pool = audio_init();
-
     unsigned int sample_index = 0;
-
+    
     printf("Starting sample playback\n");
+        while (true) {
 
-    while (true) {
-
-        struct audio_buffer *buffer =
-            take_audio_buffer(pool, true);
-
-        int16_t *output =
-            (int16_t *)buffer->buffer->bytes;
+        struct audio_buffer *buffer = take_audio_buffer(pool, true);
+        int16_t *output = (int16_t *)buffer->buffer->bytes;
 
         for (uint i = 0; i < buffer->max_sample_count; i++) {
-
             int16_t sample = 0;
 
             if (sample_index < sample_1_length) {
                 sample = sample_1[sample_index++];
             }
 
-            output[2 * i]     = sample;
+            output[2 * i] = sample;
             output[2 * i + 1] = sample;
         }
 
@@ -89,5 +77,21 @@ int main(void) {
         give_audio_buffer(pool, buffer);
     }
 
-    return 0;
+}
+
+// main is just being used to call core1_main function currently
+int main(void) {
+    stdio_init_all();
+    sleep_ms(2000);
+
+    printf("Pico Sampler booted\n");
+    printf("Sample length: %u frames\n", sample_1_length);
+    printf("Duration: %.2f seconds\n",
+           (float)sample_1_length / SAMPLE_RATE);
+
+    multicore_launch_core1(core1_main); 
+
+    while(true) {
+        sleep_ms(100); 
+    }
 }

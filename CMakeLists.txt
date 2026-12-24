@@ -39,7 +39,7 @@ pico_sdk_init()
 # Add executable. Default name is the project name, version 0.1
 add_executable(pico_sampler_project 
 src/main.c
-src/sample_1.c 
+sample_src/sample_1.c 
 )
 
 pico_set_program_name(pico_sampler_project "pico_sampler_project")
@@ -60,7 +60,8 @@ target_include_directories(pico_sampler_project PRIVATE
 
 # Add any user requested libraries
 target_link_libraries(pico_sampler_project
-        pico_audio_i2s   # NEW
+        pico_audio_i2s   
+        pico_multicore
         )
 
 # NEW: I2S pins. BCK = GPIO 7, LRCK is automatically GPIO 8, data = GPIO 6
