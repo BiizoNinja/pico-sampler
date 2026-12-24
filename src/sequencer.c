@@ -48,20 +48,20 @@ static void start_recording(void) {
 }
 
 static void stop_recording(void) {
+    loop_len = time_us_32() - rec_start; 
     state = IDLE; 
     gpio_put(CONTROL_LED_PIN, 0);
-    loop_len = time_us_32() - rec_start; 
     for(int i = 0; i < event_count; i++) {
         printf("Event %d. pad: %d, time: %lu\n", (i+1), events[i].pad, events[i].time);
     }
 }
 
 static void start_playback(void) {
-     if (event_count == 0) return;
+    if(event_count == 0) return;
+    if(loop_len == 0) return; 
     play_index = 0; 
     play_start = time_us_32(); 
     state = PLAY;
-    loop_len = 0; 
     gpio_put(PLAY_LED_PIN, 1);
 }
 
