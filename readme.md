@@ -66,7 +66,7 @@ Audio samples are converted into C source files before compilation.
 
 Run the conversion script with the input WAV file and desired output C file:
 
-    python audio/wav_to_c.py audio/sample_1.wav sample_src/sample_1.c
+    python audio/wav_to_c.py audio/{sample_name}.wav sample_src/{sample_name}.c
 
 The converter currently expects mono, 44.1 kHz, signed 16-bit PCM WAV audio.
 
