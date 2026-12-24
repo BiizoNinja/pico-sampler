@@ -39,7 +39,8 @@ pico_sdk_init()
 # Add executable. Default name is the project name, version 0.1
 add_executable(pico_sampler_project 
 src/main.c
-sample_src/sample_2.c 
+sample_src/sample_2.c
+src/sequencer.c 
 )
 
 pico_set_program_name(pico_sampler_project "pico_sampler_project")

@@ -7,6 +7,8 @@
 #include "pico/util/queue.h"
 #include "sample_1.h"
 #include "sample_2.h"
+#include "sequencer.h"
+#include "trigger.h"
 
 #define SAMPLE_RATE         44100
 #define SAMPLES_PER_BUFFER  256
@@ -32,6 +34,10 @@ static voice_t voices[VOICES_COUNT];
 
 static const uint pad_pins[PAD_COUNT] = {17, 19, 21}; 
 static queue_t trigger_queue; 
+
+void trigger_pad(uint8_t pad) {
+    queue_try_add(&trigger_queue, &pad); 
+}
 
 static void chops_init(void) {
     chops[0].start = 0; 
@@ -100,7 +106,6 @@ static struct audio_buffer_pool *audio_init(void) {
 
     return pool;
 }
-
 // sample playback is done in core 1, audio_init() is called with and declared to buffer pool, 
 static void core1_main(void) {
     struct audio_buffer_pool *pool = audio_init();
@@ -165,7 +170,8 @@ int main(void) {
     printf("Sample length: %u frames\n", sample_2_length);
     printf("Duration: %.2f seconds\n",
            (float)sample_2_length / SAMPLE_RATE);
-
+    
+    sequencer_init(); 
     multicore_launch_core1(core1_main); 
 
     while(true) {
@@ -175,10 +181,12 @@ int main(void) {
             if(last[i] && !now) {
                 uint8_t pad = i; 
                 printf("Pad %d pressed\n", (i+1)); 
-                queue_try_add(&trigger_queue, &pad); 
+                sequencer_on_pad(pad); 
             }
             last[i] = now; 
         }
+        sequencer_update(); 
+       // printf("ctrl=%d play=%d\n", gpio_get(14), gpio_get(13));
         sleep_ms(5); 
     }
 }
