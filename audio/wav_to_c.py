@@ -29,7 +29,7 @@ samples = [
 
 with output_file.open("w") as f:
     f.write("#include <stdint.h>\n\n")
-    f.write("const int16_t sample_1[] = {\n")
+    f.write("const int16_t sample_2[] = {\n")
 
     for i in range(0, len(samples), 12):
         f.write("    ")
@@ -37,7 +37,7 @@ with output_file.open("w") as f:
         f.write(",\n")
 
     f.write("};\n\n")
-    f.write(f"const unsigned int sample_1_length = {len(samples)};\n")
+    f.write(f"const unsigned int sample_2_length = {len(samples)};\n")
 
 print(f"Converted {len(samples)} samples")
 print(f"Duration: {len(samples) / sample_rate:.2f} seconds")

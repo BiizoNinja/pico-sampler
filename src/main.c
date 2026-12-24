@@ -4,11 +4,63 @@
 #include "pico/stdlib.h"
 #include "pico/audio_i2s.h"
 #include "pico/multicore.h"
+#include "pico/util/queue.h"
 #include "sample_1.h"
+#include "sample_2.h"
 
 #define SAMPLE_RATE         44100
 #define SAMPLES_PER_BUFFER  256
 #define BUFFER_COUNT        3
+#define VOICES_COUNT        4
+#define MASTER_GAIN 512
+
+#define PAD_COUNT 3
+
+typedef struct {
+    uint32_t start;
+    uint32_t length; 
+} chop_t; 
+
+typedef struct {
+    bool active;
+    uint32_t position; 
+    uint32_t end; 
+} voice_t; 
+
+static chop_t chops[PAD_COUNT]; 
+static voice_t voices[VOICES_COUNT]; 
+
+static const uint pad_pins[PAD_COUNT] = {17, 19, 21}; 
+static queue_t trigger_queue; 
+
+static void chops_init(void) {
+    chops[0].start = 0; 
+    chops[0].length = 79998;
+    
+    chops[1].start = 79999; 
+    chops[1].length = 34001;
+
+    chops[2].start = 132168; 
+    chops[2].length = 88332;
+}
+
+static void trigger_chop(uint8_t pad) {
+    if(pad >= PAD_COUNT) return; 
+
+    for(int i = 0; i < VOICES_COUNT; i++) voices[i].active = false;
+
+    voice_t *v = NULL; 
+    for(int i = 0; i < VOICES_COUNT; i++) {
+        if(!voices[i].active) {
+            v = &voices[i]; 
+            break; 
+        }
+    }
+
+    v->position = chops[pad].start; 
+    v->end = chops[pad].start +  chops[pad].length; 
+    v->active = true; 
+}
 
 // Audio Initialise function - it initialises audio_format, producer format, buffer pool and audio_i2s config
 static struct audio_buffer_pool *audio_init(void) {
@@ -51,25 +103,36 @@ static struct audio_buffer_pool *audio_init(void) {
 
 // sample playback is done in core 1, audio_init() is called with and declared to buffer pool, 
 static void core1_main(void) {
-
     struct audio_buffer_pool *pool = audio_init();
-    unsigned int sample_index = 0;
+    chops_init(); 
     
-    printf("Starting sample playback\n");
+    //printf("Starting sample playback\n");
         while (true) {
+        uint8_t pad; 
+        while(queue_try_remove(&trigger_queue, &pad)) {
+            trigger_chop(pad);  
+        }
 
         struct audio_buffer *buffer = take_audio_buffer(pool, true);
         int16_t *output = (int16_t *)buffer->buffer->bytes;
 
         for (uint i = 0; i < buffer->max_sample_count; i++) {
-            int16_t sample = 0;
+            int32_t acc = 0;
 
-            if (sample_index < sample_1_length) {
-                sample = sample_1[sample_index++];
+            for(int v = 0; v < VOICES_COUNT; v++) {
+                if(voices[v].active) {
+                    acc += sample_2[voices[v].position];
+                    voices[v].position++; 
+                    if(voices[v].position >= voices[v].end) voices[v].active = false;  
+                }
             }
+            acc = (acc * MASTER_GAIN) >> 8; 
+            
+            if(acc > 32767) acc = 32767; 
+            if(acc < -32767) acc = -32767; 
 
-            output[2 * i] = sample;
-            output[2 * i + 1] = sample;
+            output[2 * i] = (int16_t) acc;
+            output[2 * i + 1] = (int16_t) acc;
         }
 
         buffer->sample_count = buffer->max_sample_count;
@@ -79,19 +142,43 @@ static void core1_main(void) {
 
 }
 
-// main is just being used to call core1_main function currently
+void init_button_gpio(int pin) {
+    gpio_init(pin);
+    gpio_set_dir(pin, GPIO_IN); 
+    gpio_pull_up(pin); 
+}
+
+// main (using core 0) controls the button presses and feeds the buffer when button pressed. 
 int main(void) {
     stdio_init_all();
     sleep_ms(2000);
 
+    queue_init(&trigger_queue, sizeof(uint8_t), 16); 
+
+    for(int i = 0; i < PAD_COUNT; i++) {
+        init_button_gpio(pad_pins[i]);
+    }
+
+    bool last[PAD_COUNT] = {1, 1, 1}; 
+
     printf("Pico Sampler booted\n");
-    printf("Sample length: %u frames\n", sample_1_length);
+    printf("Sample length: %u frames\n", sample_2_length);
     printf("Duration: %.2f seconds\n",
-           (float)sample_1_length / SAMPLE_RATE);
+           (float)sample_2_length / SAMPLE_RATE);
 
     multicore_launch_core1(core1_main); 
 
     while(true) {
-        sleep_ms(100); 
+        for(int i = 0; i < PAD_COUNT; i++) {
+            bool now = gpio_get(pad_pins[i]); 
+
+            if(last[i] && !now) {
+                uint8_t pad = i; 
+                printf("Pad %d pressed\n", (i+1)); 
+                queue_try_add(&trigger_queue, &pad); 
+            }
+            last[i] = now; 
+        }
+        sleep_ms(5); 
     }
 }
