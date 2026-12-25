@@ -41,6 +41,7 @@ add_executable(pico_sampler_project
 src/main.c
 sample_src/sample_2.c
 src/sequencer.c 
+src/audio_engine.c 
 )
 
 pico_set_program_name(pico_sampler_project "pico_sampler_project")
