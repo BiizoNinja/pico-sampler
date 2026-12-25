@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 #include "pico/stdlib.h"
-#include "sample_2.h"
+#include "sample_3.h"
 #include "sequencer.h"
 #include "audio_engine.h"
 
@@ -21,12 +21,12 @@ int main(void) {
     stdio_init_all();
     sleep_ms(2000); 
 
-    audio_engine_set_sample(sample_2, sample_2_length);
+    audio_engine_set_sample(sample_3, sample_3_length);
 
     // set chops
-    audio_engine_set_chop(0, 0, 79998); 
-    audio_engine_set_chop(1, 79999, 34001);
-    audio_engine_set_chop(2, 132168, 88332);
+    audio_engine_set_chop(0, 0, 75984); 
+    audio_engine_set_chop(1, 75984, sample_3_length - 75984);
+    //audio_engine_set_chop(2, 132168, 88332);
 
     for (int i = 0; i < PAD_COUNT; i++) {
         init_button_gpio(pad_pins[i]);
@@ -34,9 +34,9 @@ int main(void) {
     bool last[PAD_COUNT] = {true, true, true};
 
     printf("Pico Sampler booted\n");
-    printf("Sample length: %u frames\n", sample_2_length);
+    printf("Sample length: %u frames\n", sample_3_length);
     printf("Duration: %.2f seconds\n",
-           (float)sample_2_length / SAMPLE_RATE);
+           (float)sample_3_length / SAMPLE_RATE);
     
     audio_engine_start(); 
     sequencer_init(); 

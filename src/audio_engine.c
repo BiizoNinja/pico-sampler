@@ -80,8 +80,8 @@ static void trigger_chop(uint8_t pad) {
         steal_index = (steal_index + 1) % VOICES_COUNT;
     }
 
-    v->position = chops[pad].start; 
-    v->end = chops[pad].start +  chops[pad].length; 
+    v->position = start; 
+    v->end = end; 
     v->active = true; 
     v->age = 0;
     v->choking = false;
