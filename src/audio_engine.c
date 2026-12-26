@@ -48,6 +48,11 @@ void stop_loops(void) {
     } 
 }
 
+pad_mode_t audio_engine_get_pad_mode(uint8_t pad) {
+    if(pad >= MAX_CHOPS) return MODE_ONESHOT; 
+    return pad_mode[pad];
+}
+
 void audio_engine_set_pad_mode(uint8_t pad, pad_mode_t mode) {
     if(pad >= MAX_CHOPS) return; 
     pad_mode[pad] = mode; 

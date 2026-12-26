@@ -14,9 +14,11 @@ typedef enum {
     MODE_ONESHOT, 
     MODE_GATE, 
     MODE_LOOP,
-    MODE_REVERSE
+    MODE_REVERSE,
+    MODE_COUNT
 } pad_mode_t; 
 
+pad_mode_t audio_engine_get_pad_mode(uint8_t pad); 
 void audio_engine_set_pad_mode(uint8_t pad, pad_mode_t mode);
 void audio_engine_set_sample(const int16_t *data, uint32_t length_frames);
 void audio_engine_set_chop(uint8_t index, uint32_t start, uint32_t length);

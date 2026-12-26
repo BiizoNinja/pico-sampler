@@ -8,8 +8,10 @@
 #include "trigger.h"
 
 #define PAD_COUNT 4
+#define PAD_MODE_BUTTON_PIN 11
 
 static const uint pad_pins[PAD_COUNT] = {17, 19, 21, 22};
+static const char *mode_names[MODE_COUNT] = {"one-shot", "gate", "loop", "reverse"};
 
 void init_button_gpio(int pin) {
     gpio_init(pin);
@@ -22,6 +24,7 @@ int main(void) {
     stdio_init_all();
     sleep_ms(2000); 
 
+    init_button_gpio(PAD_MODE_BUTTON_PIN); 
     audio_engine_set_sample(sample_4, sample_4_length);
 
     // set chops
@@ -30,15 +33,10 @@ int main(void) {
     audio_engine_set_chop(2, 184068, 92034);
     audio_engine_set_chop(3, 276102, 92034);
 
-    // set pad modes
-    audio_engine_set_pad_mode(0, MODE_ONESHOT);
-    audio_engine_set_pad_mode(1, MODE_REVERSE);
-    audio_engine_set_pad_mode(2, MODE_LOOP);
-    audio_engine_set_pad_mode(3, MODE_REVERSE);
-
     for (int i = 0; i < PAD_COUNT; i++) {
         init_button_gpio(pad_pins[i]);
     }
+    init_button_gpio(PAD_MODE_BUTTON_PIN);
     bool last[PAD_COUNT] = {true, true, true, true};
 
     printf("Pico Sampler booted\n");
@@ -50,14 +48,25 @@ int main(void) {
     sequencer_init(); 
 
     while(true) {
+        bool mode_held = !gpio_get(PAD_MODE_BUTTON_PIN);
+
         for(int i = 0; i < PAD_COUNT; i++) {
             bool now = gpio_get(pad_pins[i]); 
 
             if(now != last[i]) {
                 last[i] = now; 
+
+                if(mode_held) {
+                    if(!now) {
+                        pad_mode_t next = (audio_engine_get_pad_mode(i) + 1) % MODE_COUNT;
+                        audio_engine_set_pad_mode(i, next);
+                        trigger_pad(PAD_STOP_LOOPS, false); 
+                        printf("Pad %d -> %s\n", i + 1, mode_names[next]);    
+                    }
+                    continue;
+                }
                 if(!now) printf("Pad %d pressed\n", (i+1)); 
                 sequencer_on_pad(i, !now);
-                //trigger_pad(i, true); 
             }
         }
         sequencer_update(); 
