@@ -7,12 +7,14 @@
 #define CONTROL_BUTTON_PIN  14
 #define PLAY_LED_PIN        12
 #define PLAY_BUTTON_PIN     13
-#define SEQUENCE_SIZE       64
+#define SEQUENCE_SIZE       128
+#define NUM_PADS            4
 #define DEBOUNCE_US         30000
 
 typedef struct {
     uint8_t pad; 
     uint32_t time;
+    bool down;
 } seq_event_t; 
 
 typedef enum {IDLE, REC, PLAY} seq_state_t; 
@@ -24,6 +26,7 @@ static uint32_t rec_start = 0, play_start = 0;
 static uint32_t loop_len;
 static int event_count = 0;
 static int play_index = 0;
+static bool held[NUM_PADS]; 
 
 static bool last_ctrl = true,  last_play = true;
 static uint32_t ctrl_lock_until = 0, play_lock_until = 0;
@@ -54,6 +57,15 @@ static void stop_recording(void) {
     for(int i = 0; i < event_count; i++) {
         printf("Event %d. pad: %d, time: %lu\n", (i+1), events[i].pad, events[i].time);
     }
+    for(int p = 0; p < NUM_PADS; p++) {
+        if(held[p] && event_count < SEQUENCE_SIZE) {
+            events[event_count].pad = p;
+            events[event_count].down = false;
+            events[event_count].time = loop_len; 
+            event_count++;
+        } 
+    }
+    trigger_pad(PAD_STOP_LOOPS, false);
 }
 
 static void start_playback(void) {
@@ -63,11 +75,14 @@ static void start_playback(void) {
     play_start = time_us_32(); 
     state = PLAY;
     gpio_put(PLAY_LED_PIN, 1);
+    trigger_pad(PAD_STOP_LOOPS, false);
 }
 
 static void stop_playback(void) {
     state = IDLE;
     gpio_put(PLAY_LED_PIN, 0);
+    for(int i = 0; i < NUM_PADS; i++) trigger_pad(i, false);
+    trigger_pad(PAD_STOP_LOOPS, false);
 }
 
 void sequencer_init(void) {
@@ -88,11 +103,15 @@ void sequencer_init(void) {
     gpio_pull_up(CONTROL_BUTTON_PIN);
 }
  
-void sequencer_on_pad(uint8_t pad) {
-    trigger_pad(pad); 
+void sequencer_on_pad(uint8_t pad, bool down) {
+    if(pad >= NUM_PADS) return; 
+    held[pad] = down;
+
+    trigger_pad(pad, down);
     if(state == REC) {
         if(event_count < SEQUENCE_SIZE) {
             events[event_count].pad = pad; 
+            events[event_count].down = down;
             events[event_count].time = time_us_32() - rec_start; 
             event_count++;
 
@@ -116,12 +135,13 @@ void sequencer_update(void) {
     if(state == PLAY) {
         uint32_t elapsed = time_us_32() - play_start;
         while(play_index < event_count && elapsed >= events[play_index].time) {
-            trigger_pad(events[play_index].pad);
+            trigger_pad(events[play_index].pad, events[play_index].down);
             play_index++; 
         }
 
         if(elapsed >= loop_len) {
             play_start += loop_len;
+            trigger_pad(PAD_STOP_LOOPS, false);
             play_index = 0; 
         }
     }

@@ -2,13 +2,14 @@
 #include <stdint.h>
 
 #include "pico/stdlib.h"
-#include "sample_3.h"
+#include "sample_4.h"
 #include "sequencer.h"
 #include "audio_engine.h"
+#include "trigger.h"
 
-#define PAD_COUNT 3
+#define PAD_COUNT 4
 
-static const uint pad_pins[PAD_COUNT] = {17, 19, 21};
+static const uint pad_pins[PAD_COUNT] = {17, 19, 21, 22};
 
 void init_button_gpio(int pin) {
     gpio_init(pin);
@@ -21,22 +22,29 @@ int main(void) {
     stdio_init_all();
     sleep_ms(2000); 
 
-    audio_engine_set_sample(sample_3, sample_3_length);
+    audio_engine_set_sample(sample_4, sample_4_length);
 
     // set chops
-    audio_engine_set_chop(0, 0, 75984); 
-    audio_engine_set_chop(1, 75984, sample_3_length - 75984);
-    //audio_engine_set_chop(2, 132168, 88332);
+    audio_engine_set_chop(0, 0, 92034); 
+    audio_engine_set_chop(1, 92034, 92034);
+    audio_engine_set_chop(2, 184068, 92034);
+    audio_engine_set_chop(3, 276102, 92034);
+
+    // set pad modes
+    audio_engine_set_pad_mode(0, MODE_ONESHOT);
+    audio_engine_set_pad_mode(1, MODE_REVERSE);
+    audio_engine_set_pad_mode(2, MODE_LOOP);
+    audio_engine_set_pad_mode(3, MODE_REVERSE);
 
     for (int i = 0; i < PAD_COUNT; i++) {
         init_button_gpio(pad_pins[i]);
     }
-    bool last[PAD_COUNT] = {true, true, true};
+    bool last[PAD_COUNT] = {true, true, true, true};
 
     printf("Pico Sampler booted\n");
-    printf("Sample length: %u frames\n", sample_3_length);
+    printf("Sample length: %u frames\n", sample_4_length);
     printf("Duration: %.2f seconds\n",
-           (float)sample_3_length / SAMPLE_RATE);
+           (float)sample_4_length / SAMPLE_RATE);
     
     audio_engine_start(); 
     sequencer_init(); 
@@ -45,12 +53,12 @@ int main(void) {
         for(int i = 0; i < PAD_COUNT; i++) {
             bool now = gpio_get(pad_pins[i]); 
 
-            if(last[i] && !now) {
-                uint8_t pad = i; 
-                printf("Pad %d pressed\n", (i+1)); 
-                sequencer_on_pad(pad); 
+            if(now != last[i]) {
+                last[i] = now; 
+                if(!now) printf("Pad %d pressed\n", (i+1)); 
+                sequencer_on_pad(i, !now);
+                //trigger_pad(i, true); 
             }
-            last[i] = now; 
         }
         sequencer_update(); 
         sleep_ms(5); 
