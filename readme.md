@@ -51,7 +51,7 @@ Written in C using the Raspberry Pi Pico SDK, this project also serves as an exp
 
 `include/` contains the corresponding headers and interfaces for the sample data, sequencer, and trigger system.
 
-`src/` contains the main application and sequencer implementation.
+`src/` contains the main application, sequencer implementation and audio engine.
 
 ## Building
 
