@@ -34,6 +34,10 @@ static bool metronome_on = true;
 static uint32_t next_beat = 0; 
 static uint32_t beat_count = 0;
 
+static const uint8_t quant_steps[] = {0, 1, 2, 4, 8};
+static const char *quant_names[]   = {"off", "1/4", "1/8", "1/16", "1/32"};
+static int quant_idx = 3;
+
 static bool last_ctrl = true,  last_play = true;
 static uint32_t ctrl_lock_until = 0, play_lock_until = 0;
 
@@ -51,6 +55,11 @@ void sequencer_set_bpm(uint32_t new_bpm) {
 void sequencer_toggle_metronome(void) {
     metronome_on = !metronome_on; 
     printf("is metronome on? %d\n", metronome_on);
+}
+
+void sequencer_cycle_quantize(void) {
+    quant_idx = (quant_idx + 1) % 5; 
+    printf("quantize: %s\n", quant_names[quant_idx]);
 }
 
 uint32_t sequencer_get_bpm(void) {return bpm; }
@@ -76,20 +85,77 @@ static void start_recording(void) {
     state = REC; 
 }
 
-void trim_leading_silence(void) {
+static void trim_leading_silence(void) {
     if(event_count == 0) return; 
 
-    uint32_t offset = ((events[0].time + beat_us) / 2 / beat_us) * beat_us; 
+    uint32_t offset = ((events[0].time + beat_us / 2) / beat_us) * beat_us;
     for(int i = 0; i < event_count; i++) {
         events[i].time = (events[i].time > offset) ? events[i].time - offset : 0;
     }
 
-    loop_len = (loop_len > offset) ? loop_len - offset : loop_len;
+    loop_len = (loop_len > offset) ? loop_len - offset : 0;
+}
+
+static void snap_loop_to_bars(void) {
+    uint32_t bar_us = beat_us * 4; 
+    uint32_t bars = (loop_len + (bar_us / 2)) / bar_us; 
+
+    if(bars == 0) bars = 1;
+    loop_len = bars * bar_us; 
+} 
+
+static void quantize_events(void) {
+    if(quant_steps[quant_idx] == 0 || event_count == 0) return; 
+    uint32_t grid = beat_us / quant_steps[quant_idx];
+    
+    for(int i = 0; i < event_count; i++) {
+        if(!events[i].down) continue;
+
+        uint32_t t = events[i].time; 
+        uint32_t q = ((t + grid / 2) / grid) * grid;  
+        int32_t delta = (int32_t)q - (int32_t)t; 
+
+        int j = -1; 
+        for(int k = i + 1; k < event_count; k++) {
+            if(events[k].pad == events[i].pad && !events[k].down) {
+                j = k;
+                break;
+            }
+        }
+        events[i].time = q; 
+        if(j >= 0) events[j].time = (uint32_t) ((int32_t) events[j].time + delta);
+
+        if(events[i].time >= loop_len) {
+            events[i].time -= loop_len; 
+            if(j >= 0) events[j].time -= loop_len; 
+        } else if(j >= 0 && events[j].time > loop_len) {
+            events[j].time = loop_len; 
+        }
+    }
+    for (int i = 0; i < event_count; i++) {
+        if (!events[i].down && events[i].time > loop_len) events[i].time = loop_len;
+    }
+}
+
+static void sort_events(void) {
+    for(int i = 0; i < event_count; i++) {
+        seq_event_t key = events[i]; 
+        int j = i - 1; 
+
+        while(j >= 0 && events[j].time > key.time) {
+            events[j+1] = events[j];
+            j--;
+        }
+        events[j + 1] = key; 
+    }
 }
 
 static void stop_recording(void) {
     loop_len = time_us_32() - rec_start; 
     trim_leading_silence(); 
+    snap_loop_to_bars(); 
+    quantize_events(); 
+    sort_events();
     state = IDLE; 
     gpio_put(CONTROL_LED_PIN, 0);
     for(int i = 0; i < event_count; i++) {
