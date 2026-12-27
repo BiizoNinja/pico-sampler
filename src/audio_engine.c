@@ -12,6 +12,8 @@
 #define MASTER_GAIN         512
 #define FADE_FRAMES         128
 #define FADE_SHIFT          7
+#define CLICK_FRAMES        1500 
+#define CLICK_AMP           6000 
 
 typedef struct {
     uint32_t start;
@@ -31,6 +33,11 @@ typedef struct {
     bool reverse;  
 } voice_t;
 
+static uint32_t click_left = 0; 
+static uint32_t click_phase = 0; 
+static uint32_t click_half = 30; 
+static uint32_t click_amp = CLICK_AMP; 
+
 static chop_t chops[MAX_CHOPS]; 
 static voice_t voices[VOICES_COUNT]; 
 static pad_mode_t pad_mode[MAX_CHOPS];
@@ -38,6 +45,16 @@ static pad_mode_t pad_mode[MAX_CHOPS];
 static const int16_t *sample_data = NULL; 
 static uint32_t sample_len = 0; 
 static queue_t trigger_queue; 
+
+static void start_click(bool accent) {
+    click_left = CLICK_FRAMES; 
+    click_phase = 0; 
+
+    if(accent) {
+        click_half = 20; 
+        click_amp = 3 * CLICK_AMP / 2; 
+    }
+}
 
 void stop_loops(void) {
     for(int i = 0; i < VOICES_COUNT; i++) {
@@ -188,6 +205,7 @@ static void core1_main(void) {
             stop_loops();
             continue;
         }
+            if(ev.pad == PAD_CLICK) {start_click(ev.down); continue;}
             if(ev.down) trigger_chop(ev.pad);  
             else release_pad(ev.pad); 
         }
@@ -233,6 +251,13 @@ static void core1_main(void) {
                 if(vo->choke_left == 0) vo->active = false;
             }
         }
+            if(click_left > 0) {
+                int32_t sign = ((click_phase / click_half) & 1) ? -1: 1; 
+                acc += sign * (click_amp * click_left / CLICK_FRAMES); 
+                click_phase++;
+                click_left--; 
+            }
+
             acc = (acc * MASTER_GAIN) >> 8; 
             
             if(acc > 32767) acc = 32767; 

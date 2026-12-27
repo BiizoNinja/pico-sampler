@@ -28,8 +28,32 @@ static int event_count = 0;
 static int play_index = 0;
 static bool held[NUM_PADS]; 
 
+static uint32_t bpm = 120; 
+static uint32_t beat_us = 500000; 
+static bool metronome_on = true; 
+static uint32_t next_beat = 0; 
+static uint32_t beat_count = 0;
+
 static bool last_ctrl = true,  last_play = true;
 static uint32_t ctrl_lock_until = 0, play_lock_until = 0;
+
+void sequencer_set_bpm(uint32_t new_bpm) {
+    if(state != IDLE) return; 
+    if(new_bpm < 40) new_bpm = 40;
+    if(new_bpm > 240) new_bpm = 240;
+
+    bpm = new_bpm; 
+    beat_us = 60000000 / bpm;
+
+    printf("BPM set to: %lu\n", bpm); 
+}
+
+void sequencer_toggle_metronome(void) {
+    metronome_on = !metronome_on; 
+    printf("is metronome on? %d\n", metronome_on);
+}
+
+uint32_t sequencer_get_bpm(void) {return bpm; }
 
 static bool button_pressed(uint pin, bool *last, uint32_t *lock_until) {
     bool now = gpio_get(pin);
@@ -46,12 +70,26 @@ static bool button_pressed(uint pin, bool *last, uint32_t *lock_until) {
 static void start_recording(void) {
     event_count = 0; 
     rec_start = time_us_32();
+    beat_count = 0; 
+    next_beat = rec_start; 
     gpio_put(CONTROL_LED_PIN, 1); 
     state = REC; 
 }
 
+void trim_leading_silence(void) {
+    if(event_count == 0) return; 
+
+    uint32_t offset = ((events[0].time + beat_us) / 2 / beat_us) * beat_us; 
+    for(int i = 0; i < event_count; i++) {
+        events[i].time = (events[i].time > offset) ? events[i].time - offset : 0;
+    }
+
+    loop_len = (loop_len > offset) ? loop_len - offset : loop_len;
+}
+
 static void stop_recording(void) {
     loop_len = time_us_32() - rec_start; 
+    trim_leading_silence(); 
     state = IDLE; 
     gpio_put(CONTROL_LED_PIN, 0);
     for(int i = 0; i < event_count; i++) {
@@ -130,6 +168,14 @@ void sequencer_update(void) {
     if(button_pressed(PLAY_BUTTON_PIN, &last_play, &play_lock_until)) {
         if(state == IDLE) start_playback();
         else if(state == PLAY) stop_playback(); 
+    }
+
+    if(state == REC && metronome_on) {
+        while((int32_t) (time_us_32() - next_beat) >= 0) {
+            trigger_pad(PAD_CLICK, (beat_count % 4) == 0); 
+            beat_count++;
+            next_beat += beat_us;
+        }
     }
 
     if(state == PLAY) {

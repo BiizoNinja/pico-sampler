@@ -33,6 +33,7 @@ int main(void) {
     audio_engine_set_chop(2, 184068, 92034);
     audio_engine_set_chop(3, 276102, 92034);
 
+
     for (int i = 0; i < PAD_COUNT; i++) {
         init_button_gpio(pad_pins[i]);
     }
@@ -69,7 +70,18 @@ int main(void) {
                 sequencer_on_pad(i, !now);
             }
         }
+        int c = getchar_timeout_us(0);
+        if(c != PICO_ERROR_TIMEOUT) {
+            switch(c) {
+                case '+' : sequencer_set_bpm(sequencer_get_bpm() + 1); break;
+                case '-' : sequencer_set_bpm(sequencer_get_bpm() - 1); break;
+                case ']' : sequencer_set_bpm(sequencer_get_bpm() + 10); break;
+                case ')' : sequencer_set_bpm(sequencer_get_bpm() - 10); break;
+                case 'm' : sequencer_toggle_metronome(); break;  
+            }  
+        }
         sequencer_update(); 
         sleep_ms(5); 
     }
 }
+
