@@ -4,6 +4,7 @@ from pathlib import Path
 
 input_file = Path(sys.argv[1])
 output_file = Path(sys.argv[2])
+sample_name = sys.argv[3]
 
 with wave.open(str(input_file), "rb") as wav:
     channels = wav.getnchannels()
@@ -29,7 +30,7 @@ samples = [
 
 with output_file.open("w") as f:
     f.write("#include <stdint.h>\n\n")
-    f.write("const int16_t sample_2[] = {\n")
+    f.write(f"const int16_t {sample_name}[] = {{\n")
 
     for i in range(0, len(samples), 12):
         f.write("    ")
@@ -37,7 +38,7 @@ with output_file.open("w") as f:
         f.write(",\n")
 
     f.write("};\n\n")
-    f.write(f"const unsigned int sample_2_length = {len(samples)};\n")
+    f.write(f"const unsigned int {sample_name}_length = {len(samples)};\n")
 
 print(f"Converted {len(samples)} samples")
 print(f"Duration: {len(samples) / sample_rate:.2f} seconds")

@@ -31,6 +31,7 @@ typedef struct {
     uint8_t pad;
     bool loop; 
     bool reverse;  
+    bool from_seq;
 } voice_t;
 
 static uint32_t click_left = 0; 
@@ -53,7 +54,17 @@ static void start_click(bool accent) {
     if(accent) {
         click_half = 20; 
         click_amp = 3 * CLICK_AMP / 2; 
+    } else {
+        click_half = 30; 
+        click_amp = click_amp;
     }
+}
+
+bool audio_engine_is_looping(uint8_t pad) {
+    for(int i = 0; i < VOICES_COUNT; i++) {
+        if(voices[i].active && voices[i].loop && !voices[i].choking && voices[i].pad == pad) return true;
+    }
+    return false;
 }
 
 void stop_loops(void) {
@@ -92,6 +103,29 @@ void trigger_pad(uint8_t pad, bool down) {
     queue_try_add(&trigger_queue, &ev); 
 }
 
+void trigger_seq_pad(uint8_t pad, bool down) {
+    pad_event_t ev = { .pad = pad, .down = down, .from_seq = true };
+    queue_try_add(&trigger_queue, &ev);
+}
+
+static void stop_seq_loops(void) {
+    for(int i =0; i < VOICES_COUNT; i++) {
+        if(voices[i].active && voices[i].loop && voices[i].from_seq && !voices[i].choking) {
+            voices[i].choking;
+            voices[i].choke_left; 
+        }
+    }
+}
+
+static void stop_all(void) {
+    for(int i = 0; i < VOICES_COUNT; i++) {
+        if (voices[i].active && !voices[i].choking) {
+            voices[i].choking = true;
+            voices[i].choke_left = FADE_FRAMES;
+        }
+    } 
+}
+
 void release_pad(uint8_t pad) {
     if(pad >= MAX_CHOPS) return; 
     if(pad_mode[pad] != MODE_GATE) return; 
@@ -104,7 +138,7 @@ void release_pad(uint8_t pad) {
     }
 }
 
-static void trigger_chop(uint8_t pad) {
+static void trigger_chop(uint8_t pad, bool from_seq) {
     if((pad >= MAX_CHOPS) || chops[pad].length == 0 ) return; 
 
     uint32_t start = chops[pad].start; 
@@ -116,7 +150,7 @@ static void trigger_chop(uint8_t pad) {
     if(pad_mode[pad] == MODE_LOOP) {
         bool was_looping = false; 
         for(int i = 0; i < VOICES_COUNT; i++) {
-            if(voices[i].active && !voices[i].choking && voices[i].loop && voices[i].pad == pad) {
+            if(voices[i].active && !voices[i].choking && voices[i].loop && voices[i].pad == pad && (!from_seq || voices[i].from_seq)) {
                 voices[i].choking = true; 
                 voices[i].choke_left = FADE_FRAMES; 
                 was_looping = true;
@@ -155,6 +189,7 @@ static void trigger_chop(uint8_t pad) {
     v->position = v->reverse ? end - 1 : start;
     v->age = 0; 
     v->choking = false; 
+    v->from_seq = from_seq;
 }
 
 static struct audio_buffer_pool *audio_init(void) {
@@ -206,7 +241,9 @@ static void core1_main(void) {
             continue;
         }
             if(ev.pad == PAD_CLICK) {start_click(ev.down); continue;}
-            if(ev.down) trigger_chop(ev.pad);  
+            if(ev.pad == PAD_STOP_SEQ_LOOPS) {stop_seq_loops(); continue;}
+            if(ev.pad == PAD_STOP_ALL) {stop_all(); continue;}
+            if(ev.down) trigger_chop(ev.pad, ev.from_seq);  
             else release_pad(ev.pad); 
         }
 
