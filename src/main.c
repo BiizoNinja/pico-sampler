@@ -78,7 +78,8 @@ int main(void) {
                 case ']' : sequencer_set_bpm(sequencer_get_bpm() + 10); break;
                 case '[' : sequencer_set_bpm(sequencer_get_bpm() - 10); break;
                 case 'm' : sequencer_toggle_metronome(); break;
-                case 'q' : sequencer_cycle_quantize();   
+                case 'q' : sequencer_cycle_quantize(); break;
+                case 'b' : sequencer_cycle_bars(); break;
             }  
         }
         sequencer_update(); 

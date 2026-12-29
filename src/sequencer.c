@@ -20,7 +20,7 @@ typedef struct {
     bool down;
 } seq_event_t; 
 
-typedef enum {IDLE, REC, PLAY} seq_state_t; 
+typedef enum {IDLE, COUNT_IN, REC, PLAY} seq_state_t; 
 
 static seq_event_t events[SEQUENCE_SIZE];
 static seq_event_t raw_events[SEQUENCE_SIZE];
@@ -29,9 +29,14 @@ static seq_state_t state = IDLE;
 
 static uint32_t rec_start = 0, play_start = 0;
 static uint32_t loop_len;
+
+static uint32_t pattern_bars = 2; 
+static uint32_t count_in_end = 0;
+
 static int event_count = 0;
 static int play_index = 0;
 static bool held[NUM_PADS]; 
+static bool early[NUM_PADS];
 
 static uint32_t bpm = 120; 
 static uint32_t beat_us = 500000; 
@@ -45,6 +50,12 @@ static int quant_idx = 3;
 
 static bool last_ctrl = true,  last_play = true;
 static uint32_t ctrl_lock_until = 0, play_lock_until = 0;
+
+void sequencer_cycle_bars(void) {
+    if(state != IDLE) return; 
+    pattern_bars = (pattern_bars >= 8) ? 1 : pattern_bars << 1;  
+    printf("pattern bars set to: %lu\n", pattern_bars);
+}
 
 void sequencer_set_bpm(uint32_t new_bpm) {
     if(state != IDLE) return; 
@@ -67,7 +78,7 @@ static void apply_quantize(void);
 void sequencer_cycle_quantize(void) {
     quant_idx = (quant_idx + 1) % 5; 
     printf("quantize: %s\n", quant_names[quant_idx]);
-    if(state == REC) return; 
+    if(state == REC || state == COUNT_IN) return; 
 
     apply_quantize(); 
     if(state == PLAY) {
@@ -92,40 +103,30 @@ static bool button_pressed(uint pin, bool *last, uint32_t *lock_until) {
 }
 
 static void start_recording(void) {
-    event_count = 0; 
-    for(int p = 0; p < NUM_PADS; p++) {
-        if(audio_engine_is_looping(p)) {
-            events[event_count].pad = p;
-            events[event_count].down = true;
-            events[event_count].time = 0;
-            event_count++;
-        }
-    }
-    rec_start = time_us_32();
+    memset(early, 0, sizeof(early)); 
+
+    uint32_t now = time_us_32();
     beat_count = 0; 
-    next_beat = rec_start; 
+    next_beat = now; 
+    count_in_end = now + 4 * beat_us;
+
     gpio_put(CONTROL_LED_PIN, 1); 
-    state = REC; 
+    state = COUNT_IN; 
 }
 
-static void trim_leading_silence(void) {
-    if(event_count == 0) return; 
+static void begin_recording() {
+    rec_start = count_in_end; 
+    event_count = 0;
+    loop_len = pattern_bars * 4 * beat_us; 
 
-    uint32_t offset = ((events[0].time + beat_us / 2) / beat_us) * beat_us;
-    for(int i = 0; i < event_count; i++) {
-        events[i].time = (events[i].time > offset) ? events[i].time - offset : 0;
+    for(int p = 0; p < NUM_PADS; p++) {
+        if(!early[p] && !audio_engine_is_looping(p)) continue;
+        events[event_count++] = (seq_event_t){ .pad = p, .time = 0, .down = true };
+        if(early[p] && !held[p])    
+        events[event_count++] = (seq_event_t){ .pad = p, .time = beat_us / 4, .down = false };
     }
-
-    loop_len = (loop_len > offset) ? loop_len - offset : 0;
+    state = REC;
 }
-
-static void snap_loop_to_bars(void) {
-    uint32_t bar_us = beat_us * 4; 
-    uint32_t bars = (loop_len + (bar_us / 2)) / bar_us; 
-
-    if(bars == 0) bars = 1;
-    loop_len = bars * bar_us; 
-} 
 
 static void quantize_events(void) {
     if(event_count == 0) return; 
@@ -179,11 +180,18 @@ static void apply_quantize(void) {
     sort_events(); 
 }
 
-static void stop_recording(void) {
-    loop_len = time_us_32() - rec_start; 
-    trim_leading_silence(); 
-    snap_loop_to_bars(); 
-        for(int p = 0; p < NUM_PADS; p++) {
+static void stop_recording(bool ran_full_length) {
+    if(!ran_full_length) {
+        uint32_t bar_us  = beat_us * 4;
+        uint32_t elapsed = time_us_32() - rec_start;
+        uint32_t bars = (elapsed + bar_us - 1) / bar_us;   
+        if(bars == 0) bars = 1; 
+
+        uint32_t new_len = bars * bar_us; 
+        if(new_len < loop_len) loop_len = new_len;
+    }
+
+    for(int p = 0; p < NUM_PADS; p++) {
         if(held[p] && event_count < SEQUENCE_SIZE) {
             events[event_count].pad = p;
             events[event_count].down = false;
@@ -193,12 +201,22 @@ static void stop_recording(void) {
     }
     memcpy(raw_events, events, event_count * sizeof(events[0]));
     apply_quantize();
-    state = IDLE; 
-    gpio_put(CONTROL_LED_PIN, 0);
+ 
     for(int i = 0; i < event_count; i++) {
         printf("Event %d. pad: %d, time: %lu\n", (i+1), events[i].pad, events[i].time);
     }
+
     trigger_pad(PAD_STOP_LOOPS, false);
+    gpio_put(CONTROL_LED_PIN, 0); 
+
+    if(ran_full_length && event_count > 0) {
+        play_start = rec_start + loop_len; 
+        play_index = 0;
+        gpio_put(PLAY_LED_PIN, 1);
+        state = PLAY;
+    } else {
+        state = IDLE;
+    }
 }
 
 static void start_playback(void) {
@@ -242,14 +260,20 @@ void sequencer_on_pad(uint8_t pad, bool down) {
     held[pad] = down;
 
     trigger_pad(pad, down);
+    if(state == COUNT_IN && down && (int32_t)(count_in_end - time_us_32()) <= (int32_t)(beat_us / 4)) {
+        early[pad] = true; 
+    }
     if(state == REC) {
         if(event_count < SEQUENCE_SIZE) {
+            uint32_t t = time_us_32() - rec_start;
+            if (t >= loop_len) t = loop_len - 1;   
+
             events[event_count].pad = pad; 
             events[event_count].down = down;
-            events[event_count].time = time_us_32() - rec_start; 
+            events[event_count].time = t; 
             event_count++;
 
-            if(event_count >= SEQUENCE_SIZE) stop_recording(); 
+            if(event_count >= SEQUENCE_SIZE) stop_recording(false); 
         }
     }
 }
@@ -258,7 +282,8 @@ void sequencer_update(void) {
     
     if(button_pressed(CONTROL_BUTTON_PIN, &last_ctrl, &ctrl_lock_until)) {
         if(state == IDLE) start_recording();
-        else if(state == REC) stop_recording(); 
+        else if(state == COUNT_IN) {state = IDLE; gpio_put(CONTROL_LED_PIN, 0); }
+        else if(state == REC) stop_recording(false); 
     }
 
     if(button_pressed(PLAY_BUTTON_PIN, &last_play, &play_lock_until)) {
@@ -268,10 +293,18 @@ void sequencer_update(void) {
 
     if(state != IDLE) {
         while((int32_t) (time_us_32() - next_beat) >= 0) {
-            if(metronome_on) trigger_pad(PAD_CLICK, (beat_count % 4) == 0);
+            if(metronome_on || state == COUNT_IN) trigger_pad(PAD_CLICK, (beat_count % 4) == 0);
             beat_count++;
             next_beat += beat_us;
         }
+    }
+
+    if(state == REC) {
+        if((time_us_32() - rec_start) >= loop_len) stop_recording(true);
+    }
+
+    if(state == COUNT_IN) {
+        if((int32_t)(time_us_32() - count_in_end) >= 0) begin_recording();
     }
 
     if(state == PLAY) {
