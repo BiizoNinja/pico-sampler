@@ -38,6 +38,9 @@ static uint32_t pattern_bars = 8;
 static uint32_t count_in_end = 0;
 
 static bool overdub = false; 
+static bool od_open[NUM_PADS]; 
+static bool od_skip[NUM_PADS]; 
+
 static int raw_count = 0;
 static seq_event_t undo_events[SEQUENCE_SIZE];
 static int undo_count = 0; 
@@ -130,6 +133,8 @@ static bool button_pressed(uint pin, bool *last, uint32_t *lock_until) {
 
 static void start_recording(void) {
     memset(early, 0, sizeof(early)); 
+    memset(od_open, 0, sizeof(od_open));
+    memset(od_skip, 0, sizeof(od_skip)); 
 
     uint32_t now = time_us_32();
     beat_count = 0; 
@@ -214,7 +219,23 @@ static void overdub_on(void) {
     gpio_put(CONTROL_LED_PIN, 1);
 }
 
+static void close_open_notes(uint32_t t) {
+    for(int p = 0; p < NUM_PADS; p++) {
+        if(!od_open[p]) continue; 
+        if(raw_count < SEQUENCE_SIZE)
+            raw_events[raw_count++] = (seq_event_t) {.pad = p, .time = t, .down = false}; 
+        
+        od_open[p] = false;
+        od_skip[p] = true; 
+    }
+}
+
 static void overdub_off(void) {
+    if(state == PLAY) {
+        uint32_t t = time_us_32() - play_start; 
+        if(t > loop_len) t = loop_len; 
+        close_open_notes(t); 
+    }
     overdub = false;
     gpio_put(CONTROL_LED_PIN, 0);
 }
@@ -236,6 +257,7 @@ static void stop_recording(bool ran_full_length) {
             events[event_count].down = false;
             events[event_count].time = loop_len; 
             event_count++;
+            if(ran_full_length) od_skip[p] = true; 
         } 
     }
     memcpy(raw_events, events, event_count * sizeof(events[0]));
@@ -317,6 +339,9 @@ void sequencer_on_pad(uint8_t pad, bool down) {
     if(pad >= NUM_PADS) return; 
     held[pad] = down;
 
+    bool skip_rel = (!down && od_skip[pad]); 
+    if(skip_rel) od_skip[pad] = false;
+
     trigger_pad(pad, down);
     if(state == COUNT_IN && down && (int32_t)(count_in_end - time_us_32()) <= (int32_t)(beat_us / 4)) {
         early[pad] = true; 
@@ -334,11 +359,12 @@ void sequencer_on_pad(uint8_t pad, bool down) {
             if(event_count >= SEQUENCE_SIZE) stop_recording(false); 
         }
     }
-    if(state == PLAY && overdub) {
+    if(state == PLAY && overdub & !skip_rel) {
         if(raw_count < SEQUENCE_SIZE) {
             uint32_t t = time_us_32()  - play_start; 
             if(t >= loop_len) t = loop_len - 1; 
             raw_events[raw_count++] = (seq_event_t) {.pad = pad, .time = t, . down = down}; 
+            od_open[pad] = true; 
         } else {
             overdub_off(); 
         }
@@ -393,6 +419,7 @@ void sequencer_update(void) {
         if(elapsed >= loop_len) {
             play_start += loop_len;
             trigger_pad(PAD_STOP_SEQ_LOOPS, false);
+            if(overdub) close_open_notes(loop_len); 
             if(raw_count != event_count) apply_quantize(); 
             play_index = 0; 
         }
