@@ -64,6 +64,7 @@ target_include_directories(pico_sampler_project PRIVATE
 target_link_libraries(pico_sampler_project
         pico_audio_i2s   
         pico_multicore
+        hardware_adc
         )
 
 # NEW: I2S pins. BCK = GPIO 7, LRCK is automatically GPIO 8, data = GPIO 6

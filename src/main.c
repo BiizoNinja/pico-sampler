@@ -6,6 +6,7 @@
 #include "sequencer.h"
 #include "audio_engine.h"
 #include "trigger.h"
+#include "hardware/adc.h"
 
 #define PAD_COUNT 4
 #define PAD_MODE_BUTTON_PIN 11
@@ -22,6 +23,10 @@ void init_button_gpio(int pin) {
 int main(void) {
     stdio_init_all();
     sleep_ms(2000); 
+
+    adc_init(); 
+    adc_gpio_init(26); 
+    adc_select_input(0);
 
     init_button_gpio(PAD_MODE_BUTTON_PIN); 
     audio_engine_set_sample(sample_4, sample_4_length);
@@ -46,8 +51,16 @@ int main(void) {
     
     audio_engine_start(); 
     sequencer_init(); 
+    
+    static int32_t smooth = 0;
 
     while(true) {
+        uint16_t raw = adc_read(); 
+        smooth += ((int32_t) raw - smooth) / 8; 
+
+        int32_t gain = (smooth * smooth) / 4095 * 512 / 4096; 
+        audio_engine_set_master(gain);
+
         bool mode_held = !gpio_get(PAD_MODE_BUTTON_PIN);
 
         for(int i = 0; i < PAD_COUNT; i++) {

@@ -19,6 +19,7 @@ typedef enum {
     MODE_COUNT
 } pad_mode_t; 
 
+void audio_engine_set_master(int g);
 pad_mode_t audio_engine_get_pad_mode(uint8_t pad); 
 bool audio_engine_is_looping(uint8_t pad);
 void audio_engine_set_pad_mode(uint8_t pad, pad_mode_t mode);

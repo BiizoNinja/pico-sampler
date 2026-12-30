@@ -9,7 +9,6 @@
 #define SAMPLES_PER_BUFFER  256
 #define BUFFER_COUNT        3
 #define VOICES_COUNT        8
-#define MASTER_GAIN         512
 #define FADE_FRAMES         128
 #define FADE_SHIFT          7
 #define CLICK_FRAMES        1500 
@@ -34,6 +33,8 @@ typedef struct {
     bool from_seq;
 } voice_t;
 
+static volatile int32_t master_gain = 512; 
+
 static uint32_t click_left = 0; 
 static uint32_t click_phase = 0; 
 static uint32_t click_half = 30; 
@@ -46,6 +47,13 @@ static pad_mode_t pad_mode[MAX_CHOPS];
 static const int16_t *sample_data = NULL; 
 static uint32_t sample_len = 0; 
 static queue_t trigger_queue; 
+
+void audio_engine_set_master(int g) {
+    if(g > 512) g = 512;
+    if(g < 0) g = 0; 
+    
+    master_gain = g; 
+}
 
 static void start_click(bool accent) {
     click_left = CLICK_FRAMES; 
@@ -295,7 +303,7 @@ static void core1_main(void) {
                 click_left--; 
             }
 
-            acc = (acc * MASTER_GAIN) >> 8; 
+            acc = (acc * master_gain) >> 8; 
             
             if(acc > 32767) acc = 32767; 
             if(acc < -32767) acc = -32767; 
