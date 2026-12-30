@@ -364,7 +364,7 @@ void sequencer_on_pad(uint8_t pad, bool down) {
             uint32_t t = time_us_32()  - play_start; 
             if(t >= loop_len) t = loop_len - 1; 
             raw_events[raw_count++] = (seq_event_t) {.pad = pad, .time = t, . down = down}; 
-            od_open[pad] = true; 
+            od_open[pad] = down; 
         } else {
             overdub_off(); 
         }

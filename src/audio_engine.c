@@ -64,7 +64,7 @@ static void start_click(bool accent) {
         click_amp = 3 * CLICK_AMP / 2; 
     } else {
         click_half = 30; 
-        click_amp = click_amp;
+        click_amp = CLICK_AMP;
     }
 }
 
@@ -119,8 +119,8 @@ void trigger_seq_pad(uint8_t pad, bool down) {
 static void stop_seq_loops(void) {
     for(int i =0; i < VOICES_COUNT; i++) {
         if(voices[i].active && voices[i].loop && voices[i].from_seq && !voices[i].choking) {
-            voices[i].choking;
-            voices[i].choke_left; 
+            voices[i].choking = true;
+            voices[i].choke_left = FADE_FRAMES; 
         }
     }
 }
