@@ -7,6 +7,7 @@ void sequencer_toggle_metronome(void);
 uint32_t sequencer_get_bpm(void);
 void sequencer_cycle_quantize(void);
 void sequencer_cycle_bars(void);
+void sequencer_undo(void); 
 
 void sequencer_init(void);
 void sequencer_on_pad(uint8_t pad, bool down);  

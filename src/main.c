@@ -19,7 +19,6 @@ void init_button_gpio(int pin) {
     gpio_pull_up(pin); 
 }
 
-// main (using core 0) controls the button presses and feeds the buffer when button pressed. 
 int main(void) {
     stdio_init_all();
     sleep_ms(2000); 
@@ -80,6 +79,7 @@ int main(void) {
                 case 'm' : sequencer_toggle_metronome(); break;
                 case 'q' : sequencer_cycle_quantize(); break;
                 case 'b' : sequencer_cycle_bars(); break;
+                case 'u' : sequencer_undo(); break;
             }  
         }
         sequencer_update(); 

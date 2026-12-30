@@ -1,3 +1,7 @@
+#include <hardware/gpio.h>
+#include <hardware/timer.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "sequencer.h"
@@ -30,8 +34,13 @@ static seq_state_t state = IDLE;
 static uint32_t rec_start = 0, play_start = 0;
 static uint32_t loop_len;
 
-static uint32_t pattern_bars = 2; 
+static uint32_t pattern_bars = 8; 
 static uint32_t count_in_end = 0;
+
+static bool overdub = false; 
+static int raw_count = 0;
+static seq_event_t undo_events[SEQUENCE_SIZE];
+static int undo_count = 0; 
 
 static int event_count = 0;
 static int play_index = 0;
@@ -86,6 +95,22 @@ void sequencer_cycle_quantize(void) {
         play_index = 0; 
         while(play_index < event_count && events[play_index].time <= elapsed) play_index++;
     }
+}
+
+void sequencer_undo(void) {
+    if(state == REC || state == COUNT_IN) return; 
+    
+    memcpy(raw_events, undo_events, undo_count * sizeof(raw_events[0]));
+    raw_count = undo_count; 
+    
+    apply_quantize();
+    
+    if(state == PLAY) {
+        uint32_t elapsed = time_us_32() - play_start; 
+        play_index = 0; 
+        while(play_index < event_count && events[play_index].time <= elapsed) play_index++; 
+    }
+    printf("undo: restoring %d events (had %d)\n", undo_count, raw_count);
 }
 
 uint32_t sequencer_get_bpm(void) {return bpm; }
@@ -175,9 +200,22 @@ static void sort_events(void) {
 }
 
 static void apply_quantize(void) {
+    event_count = raw_count; 
     memcpy(events, raw_events, event_count * sizeof(events[0]));
     quantize_events(); 
     sort_events(); 
+}
+
+static void overdub_on(void) {
+    memcpy(undo_events, raw_events, raw_count * sizeof(raw_events[0]));
+    undo_count = raw_count;
+    overdub = true;
+    gpio_put(CONTROL_LED_PIN, 1);
+}
+
+static void overdub_off(void) {
+    overdub = false;
+    gpio_put(CONTROL_LED_PIN, 0);
 }
 
 static void stop_recording(bool ran_full_length) {
@@ -200,6 +238,7 @@ static void stop_recording(bool ran_full_length) {
         } 
     }
     memcpy(raw_events, events, event_count * sizeof(events[0]));
+    raw_count = event_count; 
     apply_quantize();
  
     for(int i = 0; i < event_count; i++) {
@@ -207,14 +246,17 @@ static void stop_recording(bool ran_full_length) {
     }
 
     trigger_pad(PAD_STOP_LOOPS, false);
-    gpio_put(CONTROL_LED_PIN, 0); 
 
     if(ran_full_length && event_count > 0) {
         play_start = rec_start + loop_len; 
         play_index = 0;
         gpio_put(PLAY_LED_PIN, 1);
         state = PLAY;
+        overdub_on(); 
     } else {
+        memcpy(undo_events, raw_events, raw_count * sizeof(raw_events[0]));
+        undo_count = raw_count;
+        gpio_put(CONTROL_LED_PIN, 0);
         state = IDLE;
     }
 }
@@ -232,6 +274,8 @@ static void start_playback(void) {
 }
 
 static void stop_playback(void) {
+    overdub_off();
+    apply_quantize(); 
     state = IDLE;
     gpio_put(PLAY_LED_PIN, 0);
     trigger_pad(PAD_STOP_ALL, false);
@@ -276,6 +320,15 @@ void sequencer_on_pad(uint8_t pad, bool down) {
             if(event_count >= SEQUENCE_SIZE) stop_recording(false); 
         }
     }
+    if(state == PLAY && overdub) {
+        if(raw_count < SEQUENCE_SIZE) {
+            uint32_t t = time_us_32()  - play_start; 
+            if(t >= loop_len) t = loop_len - 1; 
+            raw_events[raw_count++] = (seq_event_t) {.pad = pad, .time = t, . down = down}; 
+        } else {
+            overdub_off(); 
+        }
+    }
 }
 
 void sequencer_update(void) {
@@ -283,7 +336,15 @@ void sequencer_update(void) {
     if(button_pressed(CONTROL_BUTTON_PIN, &last_ctrl, &ctrl_lock_until)) {
         if(state == IDLE) start_recording();
         else if(state == COUNT_IN) {state = IDLE; gpio_put(CONTROL_LED_PIN, 0); }
-        else if(state == REC) stop_recording(false); 
+        else if(state == REC) {
+            uint32_t bar_us  = beat_us * 4;
+            uint32_t elapsed = time_us_32() - rec_start;
+            uint32_t bars    = (elapsed + bar_us - 1) / bar_us;   // end of the current bar
+            if(bars == 0) bars = 1;
+            uint32_t new_len = bars * bar_us;
+            if(new_len < loop_len) loop_len = new_len;
+        }
+        else if(state == PLAY) {if(overdub) overdub_off(); else overdub_on();}
     }
 
     if(button_pressed(PLAY_BUTTON_PIN, &last_play, &play_lock_until)) {
@@ -301,6 +362,7 @@ void sequencer_update(void) {
 
     if(state == REC) {
         if((time_us_32() - rec_start) >= loop_len) stop_recording(true);
+        
     }
 
     if(state == COUNT_IN) {
@@ -317,6 +379,7 @@ void sequencer_update(void) {
         if(elapsed >= loop_len) {
             play_start += loop_len;
             trigger_pad(PAD_STOP_SEQ_LOOPS, false);
+            if(raw_count != event_count) apply_quantize(); 
             play_index = 0; 
         }
     }
