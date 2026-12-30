@@ -80,6 +80,7 @@ int main(void) {
                 case 'q' : sequencer_cycle_quantize(); break;
                 case 'b' : sequencer_cycle_bars(); break;
                 case 'u' : sequencer_undo(); break;
+                case 'c' : sequencer_clear(); break;
             }  
         }
         sequencer_update(); 

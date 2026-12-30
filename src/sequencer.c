@@ -68,6 +68,7 @@ void sequencer_cycle_bars(void) {
 
 void sequencer_set_bpm(uint32_t new_bpm) {
     if(state != IDLE) return; 
+    if(event_count > 0) {printf("clear the pattern first\n"); return; }
     if(new_bpm < 40) new_bpm = 40;
     if(new_bpm > 240) new_bpm = 240;
 
@@ -279,6 +280,19 @@ static void stop_playback(void) {
     state = IDLE;
     gpio_put(PLAY_LED_PIN, 0);
     trigger_pad(PAD_STOP_ALL, false);
+}
+
+void sequencer_clear(void) {
+    if(state == COUNT_IN || state == REC) return; 
+    if(state == PLAY) stop_playback(); 
+
+    memcpy(undo_events, raw_events, raw_count * sizeof(raw_events[0])); 
+    undo_count = raw_count;
+    
+    raw_count = 0; 
+    event_count = 0; 
+    play_index = 0; 
+    printf("pattern cleared\n");
 }
 
 void sequencer_init(void) {
