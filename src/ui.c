@@ -39,7 +39,7 @@ void ui_update(void) {
     snprintf(line, sizeof(line), "QUANTIZE %s", now.quant);
     oled_text(0, 32, line);
 
-    snprintf(line, sizeof(line), "METRONONE %s", now.met ? "ON" : "OFF");
+    snprintf(line, sizeof(line), "METRONOME %s", now.met ? "ON" : "OFF");
     oled_text(0, 40, line); 
 
     oled_flush();
