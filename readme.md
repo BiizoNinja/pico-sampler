@@ -1,176 +1,261 @@
 # Pico Sampler
 
-A sample-based audio sampler and sequencer built around the Raspberry Pi Pico W and PCM5102A I2S DAC.
+A sample-based hardware sampler and sequencer built around the Raspberry Pi Pico W and PCM5102A I2S DAC.
 
-Pico Sampler is an ongoing hardware and software project focused on building a compact, standalone sampling instrument. The current prototype plays audio samples, divides a sample into chops, triggers those chops through physical controls, and records and loops pad performances.
+Pico Sampler is an ongoing hardware and firmware project focused on building a compact, standalone sampling instrument inspired by dedicated hardware samplers.
 
-The firmware is written in C with the Raspberry Pi Pico SDK. The project is also an exploration of embedded audio, real-time processing, digital signal processing, and hardware interface design.
+The current prototype supports sample chopping, physical pad triggering, multiple playback modes, overlapping audio voices, and recording and looping pad performances.
 
-> **Project status:** Working breadboard prototype. The audio engine and core sequencing features are implemented. The next development stage is the OLED-based user interface, followed by SD-card sample storage and custom hardware.
+Written in C using the Raspberry Pi Pico SDK, the project explores embedded audio development, digital signal processing, multicore programming, and real-time event sequencing.
 
-## Current features
+## Project Status
 
-### Audio engine
+**Working breadboard prototype**
+
+The audio engine and core sequencer functionality are implemented. Physical pad controls, playback modes, master volume control, and sequence recording are operational.
+
+The next development stages include completing the OLED interface, implementing SD-card sample storage, and designing dedicated hardware.
+
+## Features
+
+### Audio Engine
 
 - I2S audio output through the PCM5102A DAC.
-- 44.1 kHz, signed 16-bit PCM sample playback.
+- 44.1 kHz, signed 16-bit PCM audio playback.
 - WAV samples converted into C source files and compiled into firmware.
-- Sample chopping with configurable start positions and lengths.
-- Eight software voice slots for overlapping playback.
-- Four pad playback modes:
-  - **One-shot:** plays the assigned chop once.
-  - **Gate:** plays while the pad is held.
-  - **Loop:** repeats the assigned chop until stopped or retriggered.
-  - **Reverse:** plays the assigned chop backwards.
-- Short fade-in and fade-out handling to reduce clicks.
-- Master output level controlled by a potentiometer.
-- Audio processing runs on the Pico's second core.
+- Configurable sample chopping with individual start positions and lengths.
+- Eight software voice slots supporting overlapping playback.
+- Four playback modes:
+  - **One-shot:** Plays the assigned sample chop once.
+  - **Gate:** Plays while the corresponding pad is held.
+  - **Loop:** Repeats the assigned chop until stopped or retriggered.
+  - **Reverse:** Plays the assigned chop backwards.
+- Fade-in and fade-out handling to reduce playback clicks.
+- Potentiometer-controlled master output level.
+- Audio processing delegated to the Pico's second core.
 
 ### Sequencer
 
-- Record pad presses and releases into a sequence.
+- Recording of pad presses and releases.
 - Four-beat count-in before recording.
-- Looping sequence playback.
-- Overdub while a sequence is playing.
+- Looping playback of recorded sequences.
+- Overdubbing while a sequence is playing.
 - Adjustable tempo from 40 to 240 BPM.
-- Quantization options: off, 1/4, 1/8, 1/16 and 1/32.
+- Quantization options:
+  - Off
+  - 1/4
+  - 1/8
+  - 1/16
+  - 1/32
 - Configurable pattern length from 1 to 8 bars.
 - Metronome with an accented first beat.
-- Undo and clear-pattern functions.
-- Physical record/control and playback buttons with status LEDs.
+- Undo and clear-pattern functionality.
+- Dedicated physical record/control and playback buttons.
+- LED indicators for sequencer states.
 
-### Sample conversion
+### Sample Conversion
 
-- Python utility for converting WAV files into C source files.
-- The converter expects mono, 44.1 kHz, signed 16-bit PCM WAV files.
+Samples are embedded directly into the firmware as C source files.
+
+A Python utility converts compatible WAV files into C arrays for compilation.
+
+Supported input format:
+
+- Mono audio
+- 44,100 Hz sample rate
+- 16-bit signed PCM
 
 ## Hardware
 
-### Current prototype
+### Current Prototype
 
-| Component | Role |
+| Component | Purpose |
 |---|---|
 | Raspberry Pi Pico W | Main microcontroller |
-| PCM5102A I2S DAC | Digital-to-analog audio output |
-| Breadboards and jumper wires | Prototype interconnections |
-| Tactile push buttons | Pad and sequencer input |
-| LEDs | Sequencer state indication |
+| PCM5102A | I2S digital-to-analog conversion |
+| Tactile push buttons | Sample pad and sequencer input |
+| LEDs | Sequencer status indication |
 | Potentiometer | Master output level |
-| Audio output stage | Headphone, amplifier or speaker connection, depending on the test setup |
+| Breadboards and jumper wires | Prototype interconnections |
+| External audio output | Headphones, amplifier or speaker |
 
-The current firmware configures four physical sample pads. The audio engine supports up to eight simultaneous software voices.
+The current application uses four physical sample pads, while the audio engine supports up to eight simultaneous software voices.
 
-### I2S connections
-
-The current CMake configuration assigns the I2S pins as follows:
+### I2S Connections
 
 | PCM5102A | Pico W GPIO |
-|---|---:|
-| BCK / BCLK | 7 |
-| LRCK / LCK | 8 |
-| DIN | 6 |
+|---|---|
+| BCK / BCLK | GPIO 7 |
+| LRCK / LCK | GPIO 8 |
+| DIN | GPIO 6 |
 | GND | GND |
-| VIN | Appropriate supply for the DAC module |
+| VIN | Appropriate module supply |
 
 Check the requirements of your particular PCM5102A breakout before connecting its power pin.
 
-### Current control connections
-
-The current application uses these GPIO assignments:
+### Control Connections
 
 | Control | Pico W GPIO |
-|---|---:|
-| Pad 1 | 17 |
-| Pad 2 | 19 |
-| Pad 3 | 21 |
-| Pad 4 | 22 |
-| Pad mode button | 11 |
-| Master level potentiometer wiper | 26 (ADC0) |
-| Sequencer control button | 14 |
-| Sequencer playback button | 13 |
-| Control/status LED | 15 |
-| Playback LED | 12 |
+|---|---|
+| Pad 1 | GPIO 17 |
+| Pad 2 | GPIO 19 |
+| Pad 3 | GPIO 21 |
+| Pad 4 | GPIO 22 |
+| Pad mode button | GPIO 11 |
+| Master volume potentiometer | GPIO 26 (ADC0) |
+| Sequencer control button | GPIO 14 |
+| Sequencer playback button | GPIO 13 |
+| Control/status LED | GPIO 15 |
+| Playback LED | GPIO 12 |
 
-These pin assignments describe the current prototype firmware and are subject to change during the UI and PCB stages.
+These assignments describe the current prototype firmware and are subject to change during hardware development.
 
-## Software and tools
+## Software and Development Tools
 
 - C
-- Raspberry Pi Pico SDK
+- Raspberry Pi Pico SDK 2.3.1
 - Pico Extras
 - CMake
 - Python 3
 - Git
+- Raspberry Pi Pico toolchain 15_2_Rel1
+- picotool 2.3.1
 
-The checked-in CMake configuration currently specifies Pico SDK 2.3.1, Pico toolchain 15_2_Rel1 and picotool 2.3.1. The Pico Extras path is configured locally in `CMakeLists.txt` and should be adjusted to match your development environment.
-
-## Project structure
+### Project Structure
 
 ```text
 pico-sampler/
-├── audio/          # Source WAV files and WAV-to-C conversion utility
-├── include/        # Header files and module interfaces
-├── sample_src/     # Generated C sample data
-├── src/            # Main application, audio engine and sequencer
+│
+├── audio/
+│   ├── *.wav
+│   └── wav_to_c.py
+│
+├── include/
+│   ├── audio_engine.h
+│   ├── sequencer.h
+│   └── ...
+│
+├── sample_src/
+│   └── sample_4.c
+│
+├── src/
+│   ├── main.c
+│   ├── audio_engine.c
+│   ├── sequencer.c
+│   ├── oled.c
+│   └── ui.c
+│
 ├── CMakeLists.txt
 ├── pico_sdk_import.cmake
 ├── pico_extras_import.cmake
-└── README.md
+└── readme.md
 ```
+
+`audio/` contains original WAV samples and the conversion utility.
+
+`sample_src/` contains generated C source files containing embedded audio data.
+
+`include/` contains header files and module interfaces.
+
+`src/` contains the main application, audio engine, sequencer, and display/UI modules.
 
 ## Building
 
-1. Install the Raspberry Pi Pico SDK and Pico Extras.
-2. Make sure CMake can locate the SDK and Pico Extras.
-3. Check the local `PICO_EXTRAS_PATH` setting in `CMakeLists.txt`.
-4. Configure and build the project with CMake and your preferred build system.
-5. Flash the generated UF2 firmware to the Raspberry Pi Pico W.
+### Requirements
 
-The project currently targets the Raspberry Pi Pico W.
+- Raspberry Pi Pico W
+- Raspberry Pi Pico SDK
+- Pico Extras
+- CMake
+- ARM GCC toolchain
+- Python 3
 
-## Adding a sample
+### Configuration
 
-Samples are currently compiled into the firmware. They are not loaded from an SD card yet.
+The current CMake configuration targets the Raspberry Pi Pico W.
 
-Convert a WAV file into a C source file:
+Check the following settings in `CMakeLists.txt`:
 
-```bash
-python audio/wav_to_c.py audio/<sample_name>.wav sample_src/<sample_name>.c
+```cmake
+set(PICO_BOARD pico_w CACHE STRING "Board type")
+
+set(PICO_EXTRAS_PATH
+    C:/pico/pico-extras
+    CACHE PATH "Path to pico-extras"
+)
 ```
 
-The input file must be:
+Change `PICO_EXTRAS_PATH` to match your local Pico Extras installation.
 
-- Mono
-- 44,100 Hz
+The checked-in configuration uses Pico SDK 2.3.1, toolchain 15_2_Rel1 and picotool 2.3.1.
+
+### Compile
+
+Configure the project:
+
+```bash
+cmake -S . -B build
+```
+
+Build:
+
+```bash
+cmake --build build
+```
+
+Flash the generated UF2 firmware to the Pico W using BOOTSEL mode.
+
+## Adding Samples
+
+Samples are currently compiled into the firmware. Runtime SD-card loading is planned for a future development stage.
+
+### 1. Prepare a WAV file
+
+The converter expects:
+
+- Mono audio
+- 44.1 kHz
 - 16-bit signed PCM
 
-Add the generated `.c` file to the executable's source list in `CMakeLists.txt`, include its generated header in the application, and configure the sample and chop boundaries in the application.
+### 2. Convert the WAV file
 
-## Development roadmap
+```bash
+python audio/wav_to_c.py audio/sample.wav sample_src/sample.c
+```
 
-The roadmap reflects the current firmware and hardware prototype. Checked items are implemented in the current codebase. Unchecked items are planned or still in progress.
+### 3. Include the generated source
 
-### Audio engine
+Add the generated C file to the executable's source list in `CMakeLists.txt`.
+
+Include its corresponding header in the application and configure the sample and chop boundaries.
+
+Rebuild the firmware to include the new sample.
+
+## Development Roadmap
+
+The following roadmap distinguishes implemented functionality from planned development.
+
+### Audio Engine
 
 - [x] I2S audio output through PCM5102A
-- [x] DAC tone test
+- [x] DAC tone testing
 - [x] WAV-to-C conversion utility
 - [x] Playback of compiled-in WAV samples
-- [x] Trigger individual sample chops
-- [x] One-shot, gate, loop and reverse playback modes
+- [x] Individual sample chop triggering
+- [x] One-shot, Gate, Loop and Reverse modes
 - [x] Multiple simultaneous software voices
 - [x] Master output level control
-- [x] Basic fade handling to reduce playback clicks
+- [x] Basic fade handling
 - [ ] SD-card sample loading
 - [ ] Runtime sample and chop management
 - [ ] Sample recording
-- [ ] Additional sample manipulation tools
+- [ ] Additional sample manipulation
 
 ### Sequencer
 
 - [x] Record pad-trigger events
 - [x] Loop recorded sequences
-- [x] Count-in
+- [x] Four-beat count-in
 - [x] Overdub
 - [x] Adjustable BPM
 - [x] Quantization
@@ -178,64 +263,65 @@ The roadmap reflects the current firmware and hardware prototype. Checked items 
 - [x] Metronome
 - [x] Undo and clear pattern
 - [ ] Persistent pattern saving and loading
-- [ ] More advanced sequencing and editing controls
+- [ ] Advanced sequencing and editing controls
 
-### User interface and controls
+### User Interface
 
 - [x] Basic physical pad input
 - [x] Pad playback-mode selection
-- [x] Potentiometer-based master level control
+- [x] Potentiometer-based master volume
 - [x] Sequencer buttons and status LEDs
-- [ ] OLED display integration
+- [ ] Complete OLED interface integration
 - [ ] Rotary encoder input and navigation
 - [ ] Menu and screen-state system
 - [ ] Sample browser
 - [ ] Pad configuration and sample editing screens
-- [ ] Sequencer status and settings screens
-- [ ] Final pad and button layout
+- [ ] Sequencer settings and status screens
 
-### Hardware and enclosure
+### Hardware and Enclosure
 
 - [x] Breadboard-based working prototype
-- [ ] Dedicated control and interface PCB
+- [ ] Dedicated control PCB
 - [ ] Integrated Pico W, DAC and SD-card hardware
 - [ ] Final power and audio-output design
 - [ ] 3D-printed enclosure
-- [ ] Mounting and internal wiring
+- [ ] Internal mounting and wiring
 - [ ] Fully assembled standalone instrument
 
-### Future expansion
+### Future Expansion
 
 - [ ] MIDI input and output
 - [ ] Additional performance controls
 - [ ] Save and load projects
-- [ ] Review memory and storage limits for longer samples and larger projects
+- [ ] Storage and memory management for longer samples and larger projects
 
-## Design direction
+## Design Direction
 
 The intended final instrument is a compact standalone sampler with:
 
-- Physical sample pads, buttons, knobs and rotary encoder controls.
-- An OLED display for browsing, editing and sequencer feedback.
-- SD-card storage for sample loading and project data.
-- A custom PCB integrating the microcontroller, audio DAC, storage and controls.
-- A 3D-printed enclosure.
+- Physical sample pads, buttons and rotary controls.
+- An OLED display for sample browsing, editing and sequencer feedback.
+- SD-card storage for samples and project data.
+- A custom PCB integrating the microcontroller, DAC, storage and controls.
+- A dedicated 3D-printed enclosure.
 
-The exact control layout, display interface and storage architecture will be finalized as the prototype develops.
+The design takes inspiration from hardware samplers such as the Boss SP-303, with an emphasis on hands-on sample manipulation and pattern-based performance.
 
-## Project goals
+## Project Goals
 
-This project is a practical exploration of:
+This project serves as a practical exploration of:
 
 - Embedded C and microcontroller programming.
 - I2S audio communication.
 - PIO, DMA and buffered audio output.
 - Multicore processing on the RP2040.
 - Digital audio representation and sample playback.
-- Real-time event handling.
-- Sequencing, quantization and timing.
+- Real-time audio processing.
+- Event-driven sequencing and quantization.
 - PCB design and embedded hardware integration.
 
 ---
 
 Built around the Raspberry Pi Pico W.
+
+**Work in progress.**

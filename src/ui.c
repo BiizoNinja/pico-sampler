@@ -42,8 +42,5 @@ void ui_update(void) {
     snprintf(line, sizeof(line), "METRONONE %s", now.met ? "ON" : "OFF");
     oled_text(0, 40, line); 
 
-    uint32_t t0 = time_us_32();
     oled_flush();
-    printf("flush: %lu us\n", time_us_32() - t0);
-    
 }
