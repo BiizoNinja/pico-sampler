@@ -2,6 +2,11 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+const char *sequencer_state_name(void); 
+uint32_t sequencer_get_bars(void);    
+const char *sequencer_get_quant_name(void); 
+bool sequencer_get_metronome(void); 
+
 void sequencer_set_bpm(uint32_t new_bpm);
 void sequencer_toggle_metronome(void);
 uint32_t sequencer_get_bpm(void);

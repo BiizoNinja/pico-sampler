@@ -63,6 +63,20 @@ static int quant_idx = 3;
 static bool last_ctrl = true,  last_play = true;
 static uint32_t ctrl_lock_until = 0, play_lock_until = 0;
 
+const char *sequencer_state_name(void) {
+    switch(state) {
+        case IDLE: return "IDLE";
+        case COUNT_IN: return "COUNT";
+        case REC: return "REC";
+        case PLAY: return overdub ? "OVERDUB" : "PLAY"; 
+    }
+    return "?";
+}
+
+uint32_t sequencer_get_bars(void) {return pattern_bars;}
+const char *sequencer_get_quant_name(void) {return quant_names[quant_idx];}
+bool sequencer_get_metronome(void) {return metronome_on;}
+
 void sequencer_cycle_bars(void) {
     if(state != IDLE) return; 
     pattern_bars = (pattern_bars >= 8) ? 1 : pattern_bars << 1;  

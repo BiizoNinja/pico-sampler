@@ -42,6 +42,8 @@ src/main.c
 sample_src/sample_4.c
 src/sequencer.c 
 src/audio_engine.c 
+src/oled.c
+src/ui.c
 )
 
 pico_set_program_name(pico_sampler_project "pico_sampler_project")
@@ -65,6 +67,7 @@ target_link_libraries(pico_sampler_project
         pico_audio_i2s   
         pico_multicore
         hardware_adc
+        hardware_i2c
         )
 
 # NEW: I2S pins. BCK = GPIO 7, LRCK is automatically GPIO 8, data = GPIO 6

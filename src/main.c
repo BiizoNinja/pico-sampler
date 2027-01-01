@@ -4,9 +4,12 @@
 #include "pico/stdlib.h"
 #include "sample_4.h"
 #include "sequencer.h"
+#include "oled.h"
 #include "audio_engine.h"
 #include "trigger.h"
 #include "hardware/adc.h"
+#include "hardware/i2c.h"
+#include "ui.h"
 
 #define PAD_COUNT 4
 #define PAD_MODE_BUTTON_PIN 11
@@ -27,6 +30,13 @@ int main(void) {
     adc_init(); 
     adc_gpio_init(26); 
     adc_select_input(0);
+
+    i2c_init(i2c0, 400 * 1000);                 
+    gpio_set_function(4, GPIO_FUNC_I2C);
+    gpio_set_function(5, GPIO_FUNC_I2C);
+    gpio_pull_up(4);
+    gpio_pull_up(5);
+    oled_init(); 
 
     init_button_gpio(PAD_MODE_BUTTON_PIN); 
     audio_engine_set_sample(sample_4, sample_4_length);
@@ -97,6 +107,7 @@ int main(void) {
             }  
         }
         sequencer_update(); 
+        ui_update(); 
         sleep_ms(5); 
     }
 }
